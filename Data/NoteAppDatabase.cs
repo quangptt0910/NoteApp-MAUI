@@ -1,18 +1,12 @@
 ﻿using SQLite;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using Android.Provider;
 using NoteAppMAUI.Models;
 
 namespace NoteAppMAUI.Data;
 
 public class NoteAppDatabase
 {
-    private SQLiteAsyncConnection _database;
-    
+    private SQLiteAsyncConnection? _database;
+
     public async Task<SQLiteAsyncConnection> GetDatabaseAsync()
     {
         if (_database is not null)
@@ -22,51 +16,53 @@ public class NoteAppDatabase
         _database = new SQLiteAsyncConnection(dbPath);
 
         await _database.CreateTableAsync<Category>();
-        await _database.CreateTableAsync<ToDoTask>();
+        await _database.CreateTableAsync<TodoTask>();
 
         // Seed default data if empty
         var categoryCount = await _database.Table<Category>().CountAsync();
-        if (categoryCount == 0)
-        {
-            await SeedDefaultDataAsync();
-        }
-
         return _database;
     }
     
-    public NoteAppDatabase()
+    private async Task InitAsync()
     {
-        Database = new SQLiteAsyncConnection(Constants.DatabasePath, Constants.Flags);
-        Database.CreateTableAsync<Models.TodoTask>().Wait();
-        Database.CreateTableAsync<Models.Category>().Wait();
-    }
-    
-    public Task<List<TodoTask>> GetItemsAsync()
-    {
-        return Database.Table<TodoTask>().ToListAsync();
+        if (_database != null)
+            return;
+        _database = new SQLiteAsyncConnection(Constants.DatabasePath, Constants.Flags);
+        await _database.CreateTableAsync<TodoTask>();
+        await _database.CreateTableAsync<Category>();
+        // Optionally seed data here if needed
     }
 
-    public Task<int> SaveItemAsync(TodoTask item)
+    public async Task<List<TodoTask>> GetItemsAsync()
     {
+        await InitAsync();
+        return await _database!.Table<TodoTask>().ToListAsync();
+    }
+
+    public async Task<int> SaveItemAsync(TodoTask item)
+    {
+        await InitAsync();
         if (item.Id != 0)
-            return Database.UpdateAsync(item);
+            return await _database!.UpdateAsync(item);
         else
-            return Database.InsertAsync(item);
+            return await _database!.InsertAsync(item);
     }
 
-    public Task<int> DeleteItemAsync(TodoTask item)
+    public async Task<int> DeleteItemAsync(TodoTask item)
     {
-        return Database.DeleteAsync(item);
-    }
-    
-    public Task<List<TodoTask>> RefreshDataAsync()
-    {
-        return Database.QueryAsync<TodoTask>("SELECT * FROM TodoTask");
+        await InitAsync();
+        return await _database!.DeleteAsync(item);
     }
 
-    public Task<TodoTask> GetItemAsync(int id)
+    public async Task<List<TodoTask>> RefreshDataAsync()
     {
-        return Database.Table<TodoTask>().Where(i => i.Id == id).FirstOrDefaultAsync();
+        await InitAsync();
+        return await _database!.QueryAsync<TodoTask>("SELECT * FROM TodoTask");
     }
-    
+
+    public async Task<TodoTask> GetItemAsync(int id)
+    {
+        await InitAsync();
+        return await _database!.Table<TodoTask>().Where(i => i.Id == id).FirstOrDefaultAsync();
+    }
 }
